@@ -2,6 +2,8 @@
 // rich, deterministic moment so its own code renders the cover and the
 // other shots. Playing the game never uses these paths.
 
+import { refreshCounts } from './state.js';
+
 export function sceneFromUrl() {
   const params = new URLSearchParams(window.location.search);
   return params.get('scene') || '';
@@ -33,6 +35,9 @@ function harvestFrom(state, index, units) {
 export function stageScene(state, scene) {
   if (!scene) return false;
   state.phase = 'playing';
+  // A staged frame is a portrait, not a first flight: guidance retires and
+  // the charted counts are refreshed once the moment is composed.
+  state.guidance.done = true;
   state.elapsed = 187;
   state.timeLeft = 600 - 187;
   state.log.elapsed = state.elapsed;
@@ -60,7 +65,7 @@ export function stageScene(state, scene) {
     state.ship.vy = -2;
     state.ship.thrusting = true;
     state.ship.flame = 1;
-    state.scanner.pulse = { x: state.ship.x, y: state.ship.y, radius: 190, maxRadius: 340 };
+    state.scanner.pulse = { x: state.ship.x, y: state.ship.y, radius: 190, maxRadius: 340, speed: 520 };
     state.banner.show('NEW DISCOVERY — Tideglass', 'ice world · frost crystal · 15 cr per unit');
     state.log.add('info', 'Route set: Veyl next — tide pearls pay 16 cr a unit.');
     state.log.add('info', 'Fuel 73 — Lantern Station is two burns back.');
@@ -83,7 +88,7 @@ export function stageScene(state, scene) {
     state.ship.heading = Math.PI * 0.1;
     state.ship.thrusting = true;
     state.ship.flame = 1;
-    state.scanner.pulse = { x: state.ship.x, y: state.ship.y, radius: 300, maxRadius: 340 };
+    state.scanner.pulse = { x: state.ship.x, y: state.ship.y, radius: 300, maxRadius: 340, speed: 520 };
     state.banner.show('ANOMALY CHARTED — the Ember Gate', 'A ring of old light that hums when scanned.');
     state.log.add('info', 'Scan pulse out — the Gate answered. Two worlds left uncharted nearby.');
     return true;
@@ -138,7 +143,7 @@ export function stageScene(state, scene) {
     state.camera.zoom = 0.62;
     state.banner.show('NEW DISCOVERY — Threnody', 'storm world · storm charge · 17 cr per unit');
     state.log.add('discovery', 'Anomaly charted — Widow’s Lantern: +70 cr. A lone beacon blinking a cartographer’s code.');
-    state.log.add('info', 'Seven worlds charted. The far dark still hides two.');
+    state.log.add('info', 'Eight worlds charted. The far dark still hides two.');
     return true;
   }
   return false;

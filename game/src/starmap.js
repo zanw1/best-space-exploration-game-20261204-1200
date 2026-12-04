@@ -27,6 +27,7 @@ export function buildStarMap() {
       name: def.name,
       kind: def.kind,
       resource: def.resource,
+      flavor: def.flavor || '',
       color: def.color,
       price: def.price,
       x: Math.max(180, Math.min(WORLD_WIDTH - 180, x)),
@@ -64,6 +65,7 @@ export function buildStarMap() {
         angle: rangeRandom(rng, 0, Math.PI * 2),
         oreLeft: 2,
         charted: false,
+        seed: Math.floor(rng() * 100000),
       });
     }
   }

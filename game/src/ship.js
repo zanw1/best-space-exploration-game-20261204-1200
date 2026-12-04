@@ -17,14 +17,20 @@ export function createShip() {
     turnRate: 2.6,
     radius: 14,
     flame: 0,
+    roll: 0, // visual banking while turning, eased toward the turn input
   };
 }
 
 export function steerShip(ship, input, dt, engineMultiplier) {
   ship.thrusting = false;
   ship.braking = false;
-  if (input.left) ship.heading -= ship.turnRate * dt;
-  if (input.right) ship.heading += ship.turnRate * dt;
+  let turning = 0;
+  if (input.left) { ship.heading -= ship.turnRate * dt; turning -= 1; }
+  if (input.right) { ship.heading += ship.turnRate * dt; turning += 1; }
+  // Banking: the hull leans into a turn and settles level out of it. Purely
+  // visual — the flight model never reads the roll.
+  const targetRoll = turning * 0.38;
+  ship.roll += (targetRoll - ship.roll) * Math.min(1, dt * 9);
   if (input.thrust) {
     const power = ship.thrustPower * engineMultiplier;
     ship.vx += Math.cos(ship.heading) * power * dt;

@@ -8,9 +8,11 @@ export function createDiscoveryLog() {
   return {
     entries: [],
     elapsed: 0,
+    version: 0, // bumped on every add: the renderer re-wraps text only then
     add(type, text) {
       this.entries.push({ type, text, at: formatLogTime(this.elapsed) });
       if (this.entries.length > 40) this.entries.shift();
+      this.version++;
     },
     latest(count) {
       return this.entries.slice(-count);
@@ -23,13 +25,16 @@ export function createBanner() {
     title: '',
     subtitle: '',
     until: 0,
+    age: 99, // seconds since show(): the renderer eases the entrance from it
     show(title, subtitle) {
       this.title = title;
       this.subtitle = subtitle;
       this.until = 4.2;
+      this.age = 0;
     },
     tick(dt) {
       this.until = Math.max(0, this.until - dt);
+      this.age += dt;
     },
     get visible() {
       return this.until > 0;
@@ -45,3 +50,9 @@ export const LOG_COLORS = {
   info: '#8fa3c8',
   warning: '#ff7a6e',
 };
+
+// The banner's entrance is animated by the renderer from `age`: show()
+// restarts the clock so each new banner slides in afresh.
+export function bannerAge(banner) {
+  return banner.age;
+}

@@ -1,8 +1,10 @@
 // The station economy: sell the hold, buy fuel, buy upgrades. Credits are
 // the expedition's score and its fuel at once — spending is the strategy.
 
-import { REFUEL_PRICE_PER_UNIT, UPGRADE_DEFS, DOCK_RANGE } from './config.js';
+import { REFUEL_PRICE_PER_UNIT, UPGRADE_DEFS, DOCK_RANGE, SCAN_COST_WITH_CELLS, HARVEST_SECONDS_WITH_SCOOP } from './config.js';
 import { distanceBetween } from './random.js';
+import { spawnFloater, spawnRing } from './particles.js';
+import { triggerFlash } from './tween.js';
 
 export function createCargo(capacity) {
   return { units: 0, capacity, load: [] };
@@ -20,14 +22,18 @@ export function nearStation(state) {
 export function dockAtStation(state) {
   if (state.docked || !nearStation(state)) return false;
   state.docked = true;
+  state.dockedAt = state.animT;
   state.ship.vx = 0;
   state.ship.vy = 0;
   state.audio.dock();
+  spawnRing(state.rings, state.map.station.x, state.map.station.y, { maxRadius: 120, color: '#7ac4ff', duration: 0.6 });
+  state.guidance.flags.docked = true;
   const value = cargoValue(state.cargo);
   if (value > 0) {
     state.credits += value;
     state.score += value;
     state.log.add('sale', `Sold ${state.cargo.units} units at ${state.map.station.name} for ${value} credits.`);
+    spawnFloater(state.floaters, state.map.station.x, state.map.station.y - 84, `+${value} cr`, '#ffc857', 17);
     state.cargo.units = 0;
     state.cargo.load = [];
   } else {
@@ -83,8 +89,13 @@ export function buyUpgrade(state, key) {
   if (upgrade.apply === 'scanner') state.scanner.radiusBonus += 160;
   if (upgrade.apply === 'engine') state.engineMultiplier += 0.35;
   if (upgrade.apply === 'cargo') state.cargo.capacity += 4;
+  if (upgrade.apply === 'cells') state.scanCost = SCAN_COST_WITH_CELLS;
+  if (upgrade.apply === 'scoop') state.harvestSeconds = HARVEST_SECONDS_WITH_SCOOP;
+  state.guidance.flags.bought = true;
   state.log.add('info', `Installed ${upgrade.name} — ${upgrade.desc}.`);
   state.banner.show(`UPGRADE INSTALLED — ${upgrade.name}`, upgrade.desc);
-  state.audio.discovery();
+  triggerFlash(state, '255, 200, 87', 0.16, 0.3);
+  spawnRing(state.rings, state.ship.x, state.ship.y, { maxRadius: 84, color: '#ffc857', duration: 0.5 });
+  state.audio.fanfare();
   return true;
 }

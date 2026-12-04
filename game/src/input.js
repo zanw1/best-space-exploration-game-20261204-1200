@@ -56,13 +56,15 @@ export function bindInput(input, canvas) {
   });
   canvas.addEventListener('mousemove', (event) => {
     const rect = canvas.getBoundingClientRect();
-    input.mouse.x = event.clientX - rect.left;
-    input.mouse.y = event.clientY - rect.top;
+    // Convert CSS pixels to canvas pixels: the canvas is CSS-scaled to fit
+    // the window, so raw offsets would drift from the drawn world.
+    input.mouse.x = (event.clientX - rect.left) * (canvas.width / rect.width);
+    input.mouse.y = (event.clientY - rect.top) * (canvas.height / rect.height);
   });
   canvas.addEventListener('click', (event) => {
     const rect = canvas.getBoundingClientRect();
-    input.mouse.clickX = event.clientX - rect.left;
-    input.mouse.clickY = event.clientY - rect.top;
+    input.mouse.clickX = (event.clientX - rect.left) * (canvas.width / rect.width);
+    input.mouse.clickY = (event.clientY - rect.top) * (canvas.height / rect.height);
     input.mouse.clicked = true;
   });
 }
@@ -83,9 +85,16 @@ export function endFrameInput(input) {
 
 // Click-to-mark: a click on the map drops a navigation marker the ship can
 // steer toward with a gentle auto-heading nudge (never full autopilot).
+// Clicks that land on a registered UI row are claimed by the menus first
+// (the main loop checks state.uiRows before calling this).
 export function updateNavMarker(input, camera, scale) {
   if (!input.mouse.clicked) return;
   const worldX = camera.x + input.mouse.clickX / scale;
   const worldY = camera.y + input.mouse.clickY / scale;
   input.navTarget = { x: worldX, y: worldY };
+}
+
+// Is the pointer currently inside a rectangle (canvas coordinates)?
+export function mouseIn(input, x, y, w, h) {
+  return input.mouse.x >= x && input.mouse.x <= x + w && input.mouse.y >= y && input.mouse.y <= y + h;
 }
