@@ -126,6 +126,7 @@ function discoveryJuice(state, x, y) {
     ramp: ['#fff6dd', '#ffc857', '#b06a1e'],
     speed: 120,
     life: 0.7,
+    density: state.fx.density,
   });
   spawnFloater(state.floaters, x, y - 24, `+${DISCOVERY_BONUS_SCORE}`, '#ffc857', 15);
   refreshCounts(state);
@@ -180,7 +181,7 @@ export function harvestTick(state, dt) {
   // Matter on the move: a stream of motes runs from the site to the hold
   // while the scoop works, tinted with what is being gathered.
   const tint = found.kind === 'planet' ? found.target.color : found.kind === 'wreck' ? '#ffc857' : '#ffd27a';
-  harvestStream(state.particles, found.target.x, found.target.y, state.ship.x, state.ship.y, tint);
+  harvestStream(state.particles, found.target.x, found.target.y, state.ship.x, state.ship.y, tint, state.fx.density);
   if (state.harvestProgress < state.harvestSeconds) return;
   state.harvestProgress = 0;
   if (found.kind === 'planet') {
@@ -210,7 +211,7 @@ export function harvestTick(state, dt) {
     state.score += wreck.salvage;
     state.log.add('discovery', `Salvaged ${wreck.name} for ${wreck.salvage} credits.`);
     state.banner.show(`SALVAGED — ${wreck.name}`, `+${wreck.salvage} credits recovered from the wreck`);
-    burst(state.particles, wreck.x, wreck.y, { count: 18, ramp: ['#fff6dd', '#ffc857', '#b06a1e'], speed: 140 });
+    burst(state.particles, wreck.x, wreck.y, { count: 18, ramp: ['#fff6dd', '#ffc857', '#b06a1e'], speed: 140, density: state.fx.density });
     spawnRing(state.rings, wreck.x, wreck.y, { maxRadius: 58, color: '#ffc857', duration: 0.5 });
     spawnFloater(state.floaters, wreck.x, wreck.y - 24, `+${wreck.salvage} cr`, '#ffc857', 15);
     state.audio.discovery();

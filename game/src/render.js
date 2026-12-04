@@ -2,17 +2,18 @@
 // (baked at load), the camera carries trauma shake and the interface is
 // drawn from cached layouts — a frame is blits and text, not gradients.
 
-import { CANVAS_WIDTH, CANVAS_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT, PALETTE, BRIEFING, CONTROLS, LOADING_TIPS, SCAN_CHARGE_SECONDS } from './config.js';
+import { CANVAS_WIDTH, CANVAS_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT, PALETTE, BRIEFING, CONTROLS, LOADING_TIPS, SCAN_CHARGE_SECONDS, FLARE_WARNING_SECONDS } from './config.js';
 import { clampNumber, formatClock } from './random.js';
 import { LOG_COLORS } from './log.js';
 import { driftSpeed } from './ship.js';
 import { cargoValue, nearStation } from './economy.js';
-import { nearestHarvestable } from './scanner.js';
+import { nearestHarvestable, scannerRadius } from './scanner.js';
 import { asteroidVariant } from './sprites.js';
 import { shakeOffset, easeOutCubic, easeInCubic, easeOutBack, easeOutExpo, countUpValue, flashAlpha } from './tween.js';
 import { floaterRise, floaterAlpha } from './particles.js';
 import { currentStep, guidanceProgress } from './guidance.js';
 import { flareSecondsLeft } from './events.js';
+import { drawFlareTelegraph, drawImpactFrame, drawDomainGrade, drawFlareSparks, hashRand } from './fx.js';
 
 export function drawGame(ctx, state, timeMs) {
   const shake = shakeOffset(state);
@@ -27,10 +28,12 @@ export function drawGame(ctx, state, timeMs) {
   drawWrecksAndAnomalies(ctx, state, timeMs);
   drawStation(ctx, state, timeMs);
   drawPlanets(ctx, state, timeMs);
+  drawFlareTelegraphs(ctx, state);
   drawScanPulse(ctx, state);
   drawParticles(ctx, state);
   drawRings(ctx, state);
   drawShip(ctx, state);
+  drawFlareAftermath(ctx, state);
   drawFloaters(ctx, state);
   drawNavMarker(ctx, state);
   ctx.restore();
@@ -252,9 +255,11 @@ function drawShip(ctx, state) {
   ctx.translate(s.x, s.y);
   ctx.rotate(ship.heading + Math.PI / 2 + ship.roll * 0.55);
   // Engine flame: length follows the smoothed flame value, so the plume
-  // spools up and settles instead of snapping on and off.
+  // spools up and settles instead of snapping on and off. The flicker is
+  // a seeded hash of the animation clock — the same frame always draws
+  // the same flame, so screenshots stay reproducible.
   if (ship.flame > 0.03) {
-    const flicker = 12 + Math.random() * 8;
+    const flicker = 12 + hashRand(Math.floor(state.animT * 24), 5) * 8;
     const length = (10 + flicker + 12) * ship.flame;
     const flame = ctx.createLinearGradient(0, 10, 0, 10 + length);
     flame.addColorStop(0, '#ffd27a');
@@ -296,12 +301,51 @@ function drawShip(ctx, state) {
   ctx.restore();
 }
 
+// While a flare counts down, every world's shadow wears its warning
+// indicator (fx.js): the disc on screen is exactly the disc the flare
+// rule checks, so shelter reads at a glance. Drawn over the worlds,
+// under everything the player steers by.
+function drawFlareTelegraphs(ctx, state) {
+  const left = flareSecondsLeft(state);
+  if (left < 0 || state.phase !== 'playing') return;
+  const u = 1 - left / FLARE_WARNING_SECONDS;
+  const zoom = state.camera.zoom;
+  for (const planet of state.map.planets) {
+    const s = toScreen(state, planet.x, planet.y);
+    const r = (planet.radius + 130) * zoom;
+    if (s.x < -r - 20 || s.x > CANVAS_WIDTH + r + 20 || s.y < -r - 20 || s.y > CANVAS_HEIGHT + r + 20) continue;
+    drawFlareTelegraph(ctx, s.x, s.y, r, u, state.animT);
+  }
+}
+
+// The flare's aftermath: seeded sparks off the hull for the half-second
+// after a hit — a pure function of the time since the impact, replayed
+// identically every frame it is drawn.
+function drawFlareAftermath(ctx, state) {
+  const age = state.animT - state.fx.impactAt;
+  if (age < 0 || age > 0.62) return;
+  const s = toScreen(state, state.fx.impactX, state.fx.impactY);
+  drawFlareSparks(ctx, s.x, s.y, age);
+}
+
 function drawScanPulse(ctx, state) {
   // The wind-up: light gathers into the dish, contracting faster and
   // faster (easeInCubic) until the pulse releases.
   if (state.scanner.charge > 0) {
     const progress = 1 - state.scanner.charge / SCAN_CHARGE_SECONDS;
     const s = toScreen(state, state.ship.x, state.ship.y);
+    // The indicator before the wave: a dashed ring at the pulse's full
+    // reach, shown while the charge gathers — the spell-indicator
+    // contract, the area promised before the effect fires.
+    ctx.save();
+    ctx.globalAlpha = 0.22 * (1 - progress);
+    ctx.strokeStyle = '#7ddc8a';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, scannerRadius(state.scanner) * state.camera.zoom, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
     const r = (15 + 40 * (1 - easeInCubic(progress))) * state.camera.zoom;
     ctx.save();
     ctx.globalAlpha = 0.35 + 0.55 * progress;
@@ -801,6 +845,10 @@ export function drawEventModal(ctx, state) {
   if (!active) return;
   ctx.fillStyle = 'rgba(4, 6, 16, 0.62)';
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  // The domain move: while a hail is open, the Reach itself is graded
+  // violet-to-ember under the panel — the other party's weather, eased
+  // in over half a second from the moment the transmission arrived.
+  drawDomainGrade(ctx, easeOutCubic(Math.min(1, (state.animT - (active.at || 0)) / 0.5)));
   const w = 620;
   const enter = easeOutBack(Math.min(1, (state.animT - (active.at || 0)) / 0.3));
   const bodyLines = wrapText(ctx, active.body, w - 64);
@@ -905,6 +953,7 @@ const TITLE_ITEMS = [
   { label: 'LAUNCH EXPEDITION', action: 'launch' },
   { label: 'HOW TO FLY', action: 'help' },
   { label: 'SOUND', action: 'sound' },
+  { label: 'PARTICLES', action: 'particles' },
 ];
 
 const PAUSE_ITEMS = [
@@ -925,7 +974,11 @@ function drawMenuItems(ctx, state, items, selected, cx, startY, rowH) {
     const w = 380;
     const rect = { x: cx - w / 2, y: y - rowH / 2 + 4, w, h: rowH - 8 };
     state.uiRows.push({ ...rect, action: item.action, index: i, menu: true });
-    const label = item.action === 'sound' ? `SOUND: ${state.audio.muted ? 'OFF' : 'ON'}` : item.label;
+    const label = item.action === 'sound'
+      ? `SOUND: ${state.audio.muted ? 'OFF' : 'ON'}`
+      : item.action === 'particles'
+        ? `PARTICLES: ${densityName(state.fx.density)}`
+        : item.label;
     ctx.save();
     ctx.globalAlpha = k;
     ctx.textAlign = 'center';
@@ -989,7 +1042,7 @@ export function drawTitleScreen(ctx, state) {
     ctx.fillStyle = PALETTE.hudDim;
     ctx.font = '12.5px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('↑ ↓ or mouse to choose · ENTER to confirm · one tank, ten minutes, fourteen sites', cx, CANVAS_HEIGHT - 30);
+    ctx.fillText('↑ ↓ or mouse to choose · ENTER to confirm · gamepad flies too — stick + A · one tank, ten minutes, fourteen sites', cx, CANVAS_HEIGHT - 30);
     ctx.textAlign = 'left';
   }
 }
@@ -1114,5 +1167,23 @@ export function drawFlashOverlay(ctx, state) {
   if (alpha <= 0.004) return;
   ctx.fillStyle = `rgba(${state.fx.flash.color}, ${alpha.toFixed(3)})`;
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+}
+
+// The impact frame, drawn over world and HUD alike in the first fifth of
+// a second after a flare hit: one inverted beat, then the ray burst at
+// the point of impact (fx.js holds the pure timing law).
+export function drawImpactOverlay(ctx, state) {
+  const age = state.animT - state.fx.impactAt;
+  if (age < 0 || age >= 0.18) return;
+  const s = toScreen(state, state.fx.impactX, state.fx.impactY);
+  drawImpactFrame(ctx, s.x, s.y, age);
+}
+
+// Names for the particle-density knob's four stops.
+function densityName(density) {
+  if (density <= 0.25) return 'LOW';
+  if (density <= 0.5) return 'MEDIUM';
+  if (density <= 1) return 'HIGH';
+  return 'ULTRA';
 }
 

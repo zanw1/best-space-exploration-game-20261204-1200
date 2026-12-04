@@ -107,7 +107,7 @@ function fireNextEvent(state) {
             s.score += 60;
             s.log.add('discovery', 'You towed the lost pod clear. Its pilot pays 90 cr and names a star after your skiff.');
             s.banner.show('POD RESCUED', 'The Reach remembers a kindness · +90 cr');
-            burst(s.particles, s.ship.x, s.ship.y, { count: 16, color: '#7ddc8a', speed: 110 });
+            burst(s.particles, s.ship.x, s.ship.y, { count: 16, color: '#7ddc8a', speed: 110, density: s.fx.density });
             s.audio.discovery();
           },
         },
@@ -153,12 +153,18 @@ function resolveFlare(state) {
   hitStop(state, 0.09);
   addTrauma(state, 0.45);
   triggerFlash(state, '255, 122, 61', 0.38, 0.4);
+  // The impact frame's clock starts here: the renderer replays the hit
+  // as a pure function of the seconds since this moment (fx.js).
+  state.fx.impactAt = state.animT;
+  state.fx.impactX = state.ship.x;
+  state.fx.impactY = state.ship.y;
   spawnRing(state.rings, state.ship.x, state.ship.y, { maxRadius: 130, color: '#ff9a3d', duration: 0.6 });
   burst(state.particles, state.ship.x, state.ship.y, {
     count: 22,
     ramp: ['#fff6dd', '#ffb35e', '#a03d12'],
     speed: 170,
     life: 0.8,
+    density: state.fx.density,
   });
   state.audio.flareHit();
 }

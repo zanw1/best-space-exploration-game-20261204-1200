@@ -53,9 +53,10 @@ export function updateParticles(pool, dt) {
 // ember edge — never one flat colour. Speeds and lifetimes jitter so no two
 // bursts read alike. Pass `ramp: [core, main, edge]` for a material's own
 // tiers; a lone `color` is treated as the main tier.
-export function burst(pool, x, y, { count = 12, color = '#ffc857', ramp = null, speed = 130, life = 0.6, size = 2.6, drag = 2.2 } = {}) {
+export function burst(pool, x, y, { count = 12, color = '#ffc857', ramp = null, speed = 130, life = 0.6, size = 2.6, drag = 2.2, density = 1 } = {}) {
   const tiers = ramp || ['#fff6dd', color, color];
-  for (let i = 0; i < count; i++) {
+  const total = Math.max(1, Math.round(count * density));
+  for (let i = 0; i < total; i++) {
     const angle = Math.random() * Math.PI * 2;
     const tierRoll = Math.random();
     const tier = tierRoll < 0.3 ? 0 : tierRoll < 0.8 ? 1 : 2;
@@ -136,8 +137,9 @@ export function floaterAlpha(f) {
 // A thin stream of motes from a harvest site toward the hold: two or three
 // sparks per call, tinted with the resource colour, so gathering reads as
 // matter moving, not a progress bar filling in silence.
-export function harvestStream(pool, fromX, fromY, toX, toY, color) {
-  for (let i = 0; i < 2; i++) {
+export function harvestStream(pool, fromX, fromY, toX, toY, color, density = 1) {
+  const motes = Math.max(1, Math.round(2 * density));
+  for (let i = 0; i < motes; i++) {
     const t = Math.random();
     spawnParticle(pool, {
       x: fromX + (toX - fromX) * t + (Math.random() - 0.5) * 10,

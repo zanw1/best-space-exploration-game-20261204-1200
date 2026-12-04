@@ -7,14 +7,15 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
 import { clampNumber } from './random.js';
 import { createGameState, resetExpedition, expeditionSummary, isExpeditionOver, setPhase, refreshCounts } from './state.js';
-import { bindInput, wasPressed, endFrameInput, updateNavMarker, mouseIn } from './input.js';
+import { bindInput, wasPressed, endFrameInput, updateNavMarker, mouseIn, pollGamepad, held } from './input.js';
 import { steerShip, bounceOffWorld, thrustFuelPerSecond, driftSpeed } from './ship.js';
 import { fireScan, updateScanner, harvestTick } from './scanner.js';
 import { dockAtStation, undock, refuelTick, buyUpgrade } from './economy.js';
 import {
   drawGame, drawHud, drawTitleScreen, drawPausedScreen, drawGameOverScreen,
-  drawLoadingScreen, drawEventModal, drawFlashOverlay,
+  drawLoadingScreen, drawEventModal, drawFlashOverlay, drawImpactOverlay,
 } from './render.js';
+import { drawLetterbox } from './fx.js';
 import { sceneFromUrl, stageScene } from './scenes.js';
 import { startThrustHum, stopThrustHum, startAmbientPad } from './audio.js';
 import { bakeBackground, bakePlanetSprite, bakeAsteroidSprites, bakeStationSprite } from './sprites.js';
@@ -147,6 +148,13 @@ function frame(now) {
   updateShake(state, frameDt);
 
   if (!stagedScene && state.phase !== 'loading') {
+    pollGamepad(state.input);
+    // Cinema bars breathe toward their target on frame time: open while
+    // a hail holds the world or the debrief is up, gone in open flight.
+    const cinema = state.fx.cinema;
+    cinema.target = eventModalOpen(state) || state.phase === 'over' ? 1 : 0;
+    cinema.level += (cinema.target - cinema.level) * (1 - Math.exp(-5 * frameDt));
+    if (Math.abs(cinema.target - cinema.level) < 0.002) cinema.level = cinema.target;
     handleFrameInput();
     if (state.fx.hitStop <= 0) {
       accumulator += frameDt;
@@ -168,7 +176,7 @@ requestAnimationFrame(frame);
 
 // ---- Discrete input: menus, clicks, one-shot keys (once per frame) ---------
 
-const TITLE_ACTIONS = ['launch', 'help', 'sound'];
+const TITLE_ACTIONS = ['launch', 'help', 'sound', 'particles'];
 const PAUSE_ACTIONS = ['resume', 'restart', 'sound', 'title'];
 
 function handleFrameInput() {
@@ -242,12 +250,23 @@ function activateMenu(action) {
   if (action === 'launch' || action === 'restart') startExpedition();
   else if (action === 'help') state.menu.helpOpen = true;
   else if (action === 'sound') toggleMute();
+  else if (action === 'particles') cycleDensity();
   else if (action === 'resume') setPhase(state, 'playing');
   else if (action === 'title') {
     summary = null;
     stopThrustHum(state.audio);
     setPhase(state, 'title');
   }
+}
+
+// The particle-density knob: four stops, cycled from the title menu. It
+// scales how many sparks the pooled effects spawn — never what they mean.
+const DENSITY_STOPS = [0.25, 0.5, 1, 2];
+
+function cycleDensity() {
+  const current = DENSITY_STOPS.indexOf(state.fx.density);
+  state.fx.density = DENSITY_STOPS[(current + 1) % DENSITY_STOPS.length];
+  state.log.add('info', `Particle density ${state.fx.density}×.`);
 }
 
 function toggleMute() {
@@ -352,15 +371,16 @@ function simulate(dt) {
     if (state.ship.thrusting && state.fuel > 0) {
       state.fuel = Math.max(0, state.fuel - thrustFuelPerSecond() * dt);
       state.exhaustAcc += dt;
-      while (state.exhaustAcc >= 1 / 30) {
-        state.exhaustAcc -= 1 / 30;
+      const exhaustInterval = 1 / (30 * state.fx.density);
+      while (state.exhaustAcc >= exhaustInterval) {
+        state.exhaustAcc -= exhaustInterval;
         exhaustPuff(state.particles, state.ship);
       }
       startThrustHum(state.audio);
     } else {
       stopThrustHum(state.audio);
     }
-    if (state.input.harvest) harvestTick(state, dt);
+    if (held(state.input, 'harvest')) harvestTick(state, dt);
     else state.harvestProgress = 0;
   }
 
@@ -407,6 +427,7 @@ function simulate(dt) {
     summary = expeditionSummary(state);
     setPhase(state, 'over');
     stopThrustHum(state.audio);
+    state.audio.fanfare();
     state.log.add('info', `Expedition over — final score ${summary.score}.`);
   }
 }
@@ -442,9 +463,11 @@ function draw(now) {
     drawGame(ctx, state, now);
     drawHud(ctx, state);
     drawFlashOverlay(ctx, state);
+    drawImpactOverlay(ctx, state);
     if (eventModalOpen(state)) drawEventModal(ctx, state);
     if (state.phase === 'paused') drawPausedScreen(ctx, state);
     if (state.phase === 'over') drawGameOverScreen(ctx, state, summary || expeditionSummary(state));
+    drawLetterbox(ctx, state.fx.cinema.level);
   }
   // The spoken status line changes at most once a second; writing it to
   // the DOM every frame was pure waste.

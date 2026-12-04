@@ -10,6 +10,10 @@ export function createInput() {
     pressed: new Set(),
     mouse: { x: 0, y: 0, clicked: false, clickX: 0, clickY: 0 },
     navTarget: null, // { x, y } world point the player clicked to mark
+    // Gamepad: padHeld mirrors the keyboard's held flags for the pad,
+    // refreshed by pollGamepad every frame; `held()` reads either source.
+    padHeld: { left: false, right: false, thrust: false, brake: false, harvest: false },
+    gamepad: { connected: false, id: '', polls: 0, prevButtons: [] },
   };
 }
 
@@ -21,6 +25,11 @@ export function resetInput(input) {
   input.thrust = false;
   input.brake = false;
   input.harvest = false;
+  input.padHeld.left = false;
+  input.padHeld.right = false;
+  input.padHeld.thrust = false;
+  input.padHeld.brake = false;
+  input.padHeld.harvest = false;
   input.pressed.clear();
   input.mouse.clicked = false;
   input.navTarget = null;
@@ -97,4 +106,72 @@ export function updateNavMarker(input, camera, scale) {
 // Is the pointer currently inside a rectangle (canvas coordinates)?
 export function mouseIn(input, x, y, w, h) {
   return input.mouse.x >= x && input.mouse.x <= x + w && input.mouse.y >= y && input.mouse.y <= y + h;
+}
+
+// ---- Gamepad -----------------------------------------------------------------
+//
+// A standard-mapping pad flies the skiff beside the keyboard: left stick
+// (or D-pad) turns and burns, X holds the scoop, Y docks, Start pauses,
+// and A confirms — it drops both an Enter press (menus, debrief) and a
+// Space press (scan) into the same pressed set the keyboard fills, and
+// each phase's handler consumes the one it understands. Polled once per
+// frame from the main loop; with no pad connected it is a cheap no-op,
+// and every read is guarded so headless browsers degrade silently.
+
+export function held(input, name) {
+  return !!(input[name] || (input.padHeld && input.padHeld[name]));
+}
+
+const PAD_PRESS = {
+  0: ['Enter', 'Space'], // A: confirm in menus, scan in flight
+  1: ['Escape'], // B: back / close
+  3: ['KeyF'], // Y: dock / undock
+  9: ['KeyP'], // Start: pause
+  12: ['ArrowUp'], // D-pad doubles as menu navigation
+  13: ['ArrowDown'],
+};
+
+export function pollGamepad(input) {
+  const pad = input.gamepad;
+  pad.polls += 1;
+  let gp = null;
+  if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
+    const pads = navigator.getGamepads();
+    if (pads) {
+      for (const candidate of pads) {
+        if (candidate && candidate.connected) { gp = candidate; break; }
+      }
+    }
+  }
+  pad.connected = !!gp;
+  pad.id = gp ? gp.id : '';
+  input.padHeld.left = false;
+  input.padHeld.right = false;
+  input.padHeld.thrust = false;
+  input.padHeld.brake = false;
+  input.padHeld.harvest = false;
+  if (!gp) {
+    pad.prevButtons = [];
+    return;
+  }
+  const axisX = gp.axes && Math.abs(gp.axes[0] || 0) > 0.35 ? gp.axes[0] : 0;
+  const axisY = gp.axes && Math.abs(gp.axes[1] || 0) > 0.35 ? gp.axes[1] : 0;
+  if (axisX < 0) input.padHeld.left = true;
+  if (axisX > 0) input.padHeld.right = true;
+  if (axisY < 0) input.padHeld.thrust = true;
+  if (axisY > 0) input.padHeld.brake = true;
+  const down = (i) => !!(gp.buttons && gp.buttons[i] && gp.buttons[i].pressed);
+  if (down(14)) input.padHeld.left = true;
+  if (down(15)) input.padHeld.right = true;
+  if (down(12)) input.padHeld.thrust = true;
+  if (down(13)) input.padHeld.brake = true;
+  if (down(2)) input.padHeld.harvest = true; // X: hold to harvest
+  const prev = pad.prevButtons;
+  for (const key of Object.keys(PAD_PRESS)) {
+    const i = Number(key);
+    if (down(i) && !prev[i]) {
+      for (const code of PAD_PRESS[key]) input.pressed.add(code);
+    }
+  }
+  pad.prevButtons = gp.buttons ? Array.from(gp.buttons, (b) => !!(b && b.pressed)) : [];
 }

@@ -86,6 +86,7 @@ export const CONTROLS = [
   { keys: '1–6', action: 'Buy an upgrade while docked' },
   { keys: 'M', action: 'Mute / unmute sound' },
   { keys: 'P', action: 'Pause the expedition' },
+  { keys: 'GAMEPAD', action: 'Left stick flies · A scan / confirm · X harvest · Y dock · Start pause' },
 ];
 
 // Loading-screen lore: one line of the Reach at a time while the charts plot.

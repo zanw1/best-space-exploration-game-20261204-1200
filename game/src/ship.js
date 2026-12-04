@@ -3,6 +3,7 @@
 
 import { WORLD_WIDTH, WORLD_HEIGHT } from './config.js';
 import { clampNumber } from './random.js';
+import { held } from './input.js';
 
 export function createShip() {
   return {
@@ -25,13 +26,13 @@ export function steerShip(ship, input, dt, engineMultiplier) {
   ship.thrusting = false;
   ship.braking = false;
   let turning = 0;
-  if (input.left) { ship.heading -= ship.turnRate * dt; turning -= 1; }
-  if (input.right) { ship.heading += ship.turnRate * dt; turning += 1; }
+  if (held(input, 'left')) { ship.heading -= ship.turnRate * dt; turning -= 1; }
+  if (held(input, 'right')) { ship.heading += ship.turnRate * dt; turning += 1; }
   // Banking: the hull leans into a turn and settles level out of it. Purely
   // visual — the flight model never reads the roll.
   const targetRoll = turning * 0.38;
   ship.roll += (targetRoll - ship.roll) * Math.min(1, dt * 9);
-  if (input.thrust) {
+  if (held(input, 'thrust')) {
     const power = ship.thrustPower * engineMultiplier;
     ship.vx += Math.cos(ship.heading) * power * dt;
     ship.vy += Math.sin(ship.heading) * power * dt;
@@ -40,7 +41,7 @@ export function steerShip(ship, input, dt, engineMultiplier) {
   } else {
     ship.flame = Math.max(0, ship.flame - dt * 4);
   }
-  if (input.brake) {
+  if (held(input, 'brake')) {
     ship.braking = true;
     const damp = Math.exp(-2.2 * dt);
     ship.vx *= damp;

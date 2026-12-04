@@ -56,7 +56,16 @@ export function createGameState() {
     // v2 presentation and systems state.
     sprites: null, // baked by the loading sequence, then kept across runs
     loading: { progress: 0, label: 'Waking the Wayfinder…', tipIndex: 0, tipTime: 0, done: false },
-    fx: { shake: createShake(), hitStop: 0, flash: createFlash() },
+    fx: {
+      shake: createShake(),
+      hitStop: 0,
+      flash: createFlash(),
+      impactAt: -10, // animT of the last flare impact (the impact-frame beat)
+      impactX: 0, // where the flare landed, world space (ray burst origin)
+      impactY: 0,
+      density: 1, // particle density knob 0.25–2 (title menu setting)
+      cinema: { level: 0, target: 0 }, // letterbox bars, eased toward target
+    },
     tweens: [],
     particles: createParticles(),
     rings: createRings(),
@@ -88,11 +97,13 @@ export function resetExpedition(state) {
   const keepInput = state.input;
   const keepAudio = state.audio;
   const keepSprites = state.sprites;
+  const keepDensity = state.fx.density; // a setting, not run state
   const fresh = createGameState();
   for (const key of Object.keys(fresh)) state[key] = fresh[key];
   state.input = keepInput;
   state.audio = keepAudio;
   state.sprites = keepSprites;
+  state.fx.density = keepDensity;
   resetInput(state.input);
   state.phase = 'playing';
   state.transition.t = 0;
